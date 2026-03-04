@@ -3,7 +3,7 @@ import errno
 import socket
 
 from celery import bootsteps
-from celery.exceptions import WorkerLostError
+from celery.exceptions import WorkerLostError, WorkerShutdown
 from celery.utils.log import get_logger
 
 from . import state
@@ -82,7 +82,12 @@ def asynloop(obj, connection, consumer, blueprint, hub, qos,
     loop = hub.create_loop()
 
     while blueprint.state == RUN and obj.connection:
-        state.maybe_shutdown()
+        try:
+            state.maybe_shutdown()
+        except WorkerShutdown:
+            if hub.is_shutdown_ready():
+                raise
+            logger.info(f"Shutdown in progress, waiting for hub locks: {hub.locks}")
         if heartbeat_error[0] is not None:
             raise heartbeat_error[0]
 
